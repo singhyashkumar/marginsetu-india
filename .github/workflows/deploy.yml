@@ -1,0 +1,74 @@
+name: Verify and deploy MarginSetu preview
+
+on:
+  push:
+    branches:
+      - main
+      - preview/manual-dashboard-v1
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marginsetu-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7
+      - name: Validate the dashboard
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import vm from 'node:vm';
+
+          const html = readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+          assert.ok(scripts.length, 'the dashboard must include its application script');
+          for (const script of scripts) new vm.Script(script[1]);
+
+          for (const id of ['sales','profit','fees','payout','orders-table','products-table','settlements-table','returns-table','ads-table','imports-table','modal','file']) {
+            assert.ok(html.includes('id="' + id + '"'), 'missing required dashboard element: ' + id);
+          }
+          for (const page of ['overview','orders','products','settlements','reconciliation','returns','advertising','reports','imports']) {
+            assert.ok(html.includes('id="v-' + page + '"'), 'missing dashboard page: ' + page);
+          }
+          assert.match(html, /REPORT UPLOAD MODE/);
+          assert.match(html, /No account connections, passwords, OAuth, marketplace APIs or background sync/);
+          assert.doesNotMatch(html, /sellingpartnerapi\.|oauth\/authorize|api\.flipkart|api\.meesho/i);
+          console.log('MarginSetu static dashboard and inline JavaScript checks passed.');
+          NODE
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: marginsetu-preview
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7
+      - name: Prepare static site
+        run: |
+          mkdir -p dist
+          cp index.html dist/index.html
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # actions/upload-pages-artifact v4
+        with:
+          path: dist
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # actions/deploy-pages v4
