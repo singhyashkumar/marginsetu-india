@@ -31,7 +31,7 @@ jobs:
           import vm from 'node:vm';
 
           const html = readFileSync('index.html', 'utf8');
-          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+          const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
           assert.ok(scripts.length, 'the dashboard must include its application script');
           for (const script of scripts) new vm.Script(script[1]);
 
@@ -43,7 +43,7 @@ jobs:
           }
           assert.match(html, /REPORT UPLOAD MODE/);
           assert.match(html, /No account connections, passwords, OAuth, marketplace APIs or background sync/);
-          assert.doesNotMatch(html, /sellingpartnerapi\\.|oauth\\/authorize|api\\.flipkart|api\\.meesho/i);
+          assert.doesNotMatch(html, /sellingpartnerapi\.|oauth\/authorize|api\.flipkart|api\.meesho/i);
           console.log('MarginSetu static dashboard and inline JavaScript checks passed.');
           NODE
 
